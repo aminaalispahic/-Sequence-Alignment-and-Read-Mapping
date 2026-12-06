@@ -3,3 +3,8 @@
 OpenMP/data/
 OpenMP/results/
 OpenMP/.vscode/
+SIMD/data/
+SIMD/results/
+SIMD/.vscode/
+SIMD/vec*.txt
+SIMD/vecsimd*
