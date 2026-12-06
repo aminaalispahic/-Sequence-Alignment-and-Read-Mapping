@@ -14,14 +14,17 @@ constexpr uint8_t NO_BASE = 255;        // oznaka: ćelija je izvan matrice
 
 struct SwJob { const uint8_t* X; int n; const uint8_t* Y; int m; int diagOff; };
 
-// Banded SW s tracebackom za do 16 poslova istovremeno. Svi poslovi imaju isti n i istu traku.
+// Banded SW s tracebackom za do 16 poslova istovremeno. Svi poslovi imaju istu traku, a readovi mogu biti
+// različite dužine: kraći read dobije oznaku NO_BASE u redovima iza svog kraja, pa su te ćelije 0.
 // Računamo u koordinatama trake: b = j - (i + diagOff - band), b = 0..W-1.
 // U tim koordinatama: dijagonala = P[b], gore = P[b+1], lijevo = C[b-1] -> isti oblik za svaki read.
 inline void smithWatermanBandedBatch(const SwJob* jobs, int L, int band, const Scoring& sc, Alignment* out) {
-    const int n = jobs[0].n, W = 2 * band + 1, K = n + W;
+    int n = 0;
+    for (int l = 0; l < L; ++l) n = std::max(n, jobs[l].n);           // najduži read u paketu
+    const int W = 2 * band + 1, K = n + W;
     thread_local std::vector<uint8_t> XI, YI, TI;
     thread_local std::vector<int16_t> bufP, bufC;
-    XI.assign((size_t)n * LANES, BASE_N);
+    XI.assign((size_t)n * LANES, NO_BASE);
     YI.assign((size_t)K * LANES, NO_BASE);
     TI.resize((size_t)(n + 1) * W * LANES);
     bufP.assign((size_t)(W + 2) * LANES, 0);
@@ -29,7 +32,7 @@ inline void smithWatermanBandedBatch(const SwJob* jobs, int L, int band, const S
     // 1) Preslaganje: baze 16 readova jedna do druge (SoA), da SIMD čita susjedne bajtove.
     for (int l = 0; l < L; ++l) {
         const SwJob& q = jobs[l];
-        for (int i = 0; i < n; ++i) XI[(size_t)i * LANES + l] = q.X[i];
+        for (int i = 0; i < q.n; ++i) XI[(size_t)i * LANES + l] = q.X[i];
         for (int k = 0; k < K; ++k) {
             const int y = k + q.diagOff - band;                       // indeks u referentnom prozoru
             if (y >= 0 && y < q.m) YI[(size_t)k * LANES + l] = q.Y[y];
@@ -59,7 +62,7 @@ inline void smithWatermanBandedBatch(const SwJob* jobs, int L, int band, const S
             #pragma omp simd
             for (int l = 0; l < LANES; ++l) {
                 const int16_t x = xr[l], y = yr[l];
-                const int16_t ok = (int16_t)(y != NO_BASE);                 // 1 = ćelija postoji
+                const int16_t ok = (int16_t)((y != NO_BASE) & (x != NO_BASE));   // 1 = ćelija postoji
                 const int16_t eq = (int16_t)((x == y) & (x != BASE_N));     // 1 = slova se poklapaju
                 const int16_t s  = (int16_t)(mis + eq * (match - mis));     // match ili mismatch
                 const int16_t d  = (int16_t)(diag[l] + s);
@@ -104,7 +107,7 @@ inline void smithWatermanBandedBatch(const SwJob* jobs, int L, int band, const S
 }
 
 // Mapira do 16 readova. Readovi s tačno jednim kandidatom idu u SIMD SW (skoro svi),
-// ostali (0 ili više kandidata, druga dužina) idu kroz običan mapRead.
+// ostali (0 ili više kandidata) idu kroz običan mapRead.
 inline void mapBatch(const ReadBatch& reads, size_t i0, int cnt, const KmerIndex& idx,
                      const std::vector<uint8_t>& ref, const MapParams& p, Stats& st, MapResult* res) {
     using clk = std::chrono::steady_clock;
@@ -127,7 +130,7 @@ inline void mapBatch(const ReadBatch& reads, size_t i0, int cnt, const KmerIndex
             cands.erase(std::remove_if(cands.begin(), cands.end(), [&](const Cand& c) { return c.votes < thr; }), cands.end());
         }
         st.seedSec += secs(t0, clk::now());
-        bool simd = band >= 0 && cands.size() == 1 && (L == 0 || n == jobs[0].n);
+        bool simd = band >= 0 && cands.size() == 1;
         if (simd) {
             const Cand& c = cands[0];
             const int64_t rs = std::max<int64_t>(0, c.diag - p.margin);

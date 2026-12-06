@@ -8,3 +8,7 @@ SIMD/results/
 SIMD/.vscode/
 SIMD/vec*.txt
 SIMD/vecsimd*
+OpenMP_SIMD/data/
+OpenMP_SIMD/results/
+OpenMP_SIMD/.vscode/
+OpenMP_SIMD/vec*
