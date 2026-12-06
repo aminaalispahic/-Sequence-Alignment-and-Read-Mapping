@@ -1,0 +1,5 @@
+*.exe
+*.pdb
+OpenMP/data/
+OpenMP/results/
+OpenMP/.vscode/
