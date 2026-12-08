@@ -25,8 +25,14 @@ test_align$(EXE): test_align.cpp align.hpp
 test: test_align$(EXE)
 	./test_align$(EXE)
 
+ifeq ($(OS),Windows_NT)
+dirs:
+	@if not exist data mkdir data
+	@if not exist results mkdir results
+else
 dirs:
 	@mkdir -p data results
+endif
 
 demo: all dirs
 	./gen_data$(EXE) --ref-len 1000000 --reads 10000 --out data/sim
@@ -36,7 +42,12 @@ bench: all dirs
 	./gen_data$(EXE) --ref-len 5000000 --reads 50000 --sub 0.02 --out data/big
 	./mapper$(EXE) --ref data/big_ref.fa --reads data/big_reads.fq --out results/big.tsv --repeat 5 --warmup 1
 
+ifeq ($(OS),Windows_NT)
 clean:
-	rm -f gen_data$(EXE) mapper$(EXE) test_align$(EXE)
+	-del /Q gen_data.exe mapper.exe test_align.exe 2>nul
+else
+clean:
+	rm -f gen_data mapper test_align
+endif
 
 .PHONY: all test dirs demo bench clean
