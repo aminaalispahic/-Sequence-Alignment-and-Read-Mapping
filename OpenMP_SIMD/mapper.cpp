@@ -1,4 +1,4 @@
-// mapper: sekvencijalni read mapper (k-mer indeks + seeding + Smith-Waterman extension)
+// OpenMP + SIMD mapper. Na Windowsu koristi P-jezgra, uz --cores all zadrzava naslijedjeni afinitet.
 // Upotreba:
 //   ./mapper --ref data/sim_ref.fa --reads data/sim_reads.fq --out results/map.tsv
 //            [--k 12] [--match 3] [--mismatch -3] [--gap 2] [--margin 20] [--min-votes 2]
@@ -18,20 +18,50 @@
 #include <map>
 #include "fasta.hpp"
 #include "mapper.hpp"
-#include <omp.h> 
+#include <omp.h>
 #include "simd_batch.hpp"
+#ifdef _WIN32
+#include "../cpu_topology.hpp"
+#endif
 using namespace sw;
 using clk = std::chrono::steady_clock;
 static double since(clk::time_point t) { return std::chrono::duration<double>(clk::now() - t).count(); }
 
 int main(int argc, char** argv) {
-        omp_set_dynamic(0);   // tačno onoliko niti koliko tražim
     std::map<std::string, std::string> o = {{"out", "results/map.tsv"}, {"k", "12"}, {"match", "3"}, {"mismatch", "-3"},
         {"gap", "2"}, {"margin", "20"}, {"min-votes", "2"}, {"max-cand", "5"}, {"min-score", "0.5"}, {"tol", "10"},
         {"max-occ", "500"}, {"eval", "1"}, {"rel-votes", "0.5"}, {"score-first", "1"}, {"band", "12"},
         {"repeat", "1"}, {"warmup", "0"}};
     for (int i = 1; i + 1 < argc; i += 2) o[std::string(argv[i]).substr(2)] = argv[i + 1];
     if (!o.count("ref") || !o.count("reads")) { std::cerr << "Potrebno: --ref <fasta> --reads <fastq/fasta>\n"; return 1; }
+
+    omp_set_dynamic(0);
+#ifdef _WIN32
+    if (!o.count("cores")) o["cores"] = "p";
+    if (o["cores"] == "p") {
+        try {
+            const auto mask = cpu::restrictToPerformanceCores();
+            int logical = 0;
+            std::cerr << "P-jezgra | logicki procesori:";
+            for (unsigned bit = 0; bit < sizeof(mask) * 8; ++bit) {
+                if (mask & (DWORD_PTR{1} << bit)) {
+                    std::cerr << ' ' << bit;
+                    ++logical;
+                }
+            }
+            std::cerr << '\n';
+            omp_set_num_threads(std::min(logical, omp_get_max_threads()));
+        } catch (const std::exception& e) {
+            std::cerr << e.what() << " Za rad bez ogranicenja koristi --cores all.\n";
+            return 1;
+        }
+    } else if (o["cores"] != "all") {
+#else
+    if (o.count("cores") && o["cores"] != "all") {
+#endif
+        std::cerr << "Podrzano: --cores all ili --cores p (samo Windows).\n";
+        return 1;
+    }
 
     MapParams p;
     p.k = std::stoi(o["k"]); p.margin = std::stoi(o["margin"]); p.minVotes = std::stoi(o["min-votes"]);
@@ -54,25 +84,17 @@ int main(int argc, char** argv) {
 
     // --- mapiranje: warmup + repeat mjerenja ---
     std::vector<MapResult> res(reads.size());
+    int teamSize = 1;
     Stats st; std::vector<double> runs; std::vector<Stats> runStats;
     uint64_t checksum = 0;
     for (int it = 0; it < warmup + repeat; ++it) {
         st = Stats{};
         t = clk::now();
-        //#pragma omp parallel
-        /*#pragma omp parallel default(none) shared(reads, idx, ref, p, res, st)
-{
-    Stats local;
-
-//    #pragma omp for
-    #pragma omp for schedule(guided)
-    for (long long i = 0; i < (long long)reads.size(); ++i)
-        res[i] = mapRead(reads.data(i), reads.len(i), idx, ref, p, local);
-*/
         const long long nBatches = ((long long)reads.size() + LANES - 1) / LANES;   // broj paketa od 16
-        #pragma omp parallel default(none) shared(reads, idx, ref, p, res, st) firstprivate(nBatches)
+        #pragma omp parallel default(none) shared(reads, idx, ref, p, res, st, teamSize) firstprivate(nBatches)
 {
     Stats local;
+    if (omp_get_thread_num() == 0) teamSize = omp_get_num_threads();
 
     #pragma omp for schedule(guided)
     for (long long bt = 0; bt < nBatches; ++bt) {
@@ -121,7 +143,7 @@ int main(int argc, char** argv) {
             if (r.status != "unmapped" && r.strand == ts && std::llabs((long long)r.pos - tp) <= tol) ++nCorrect;
         }
     }
-    std::fprintf(stderr, "Niti: %d\n", omp_get_max_threads());
+    std::fprintf(stderr, "Niti: %d\n", teamSize);
     std::fprintf(stderr, "Readova: %zu | mapped: %zu, ambiguous: %zu, unmapped: %zu\n", reads.size(), nMapped, nAmb, nUn);
     if (nTruth && o["eval"] == "1")
         std::fprintf(stderr, "Tačnost (poznata prava pozicija, tol=%d): %zu/%zu = %.2f%%\n", tol, nCorrect, nTruth, 100.0 * nCorrect / nTruth);

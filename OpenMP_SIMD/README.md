@@ -1,4 +1,25 @@
-# Sekvencijalni Smith–Waterman i read mapper (P21)
+# OpenMP + SIMD read mapper (P21)
+
+OpenMP raspoređuje pakete readova između niti. Za odgovarajuće kandidate
+`simd_batch.hpp` vektorizuje računanje poravnanja unutar paketa.
+
+## Izvršavanje na P-jezgrama
+
+Na Windowsu je `--cores p` podrazumijevan. Prije učitavanja podataka mapper
+ograničava proces na dostupna P-jezgra. Windows raspoređuje niti unutar tog
+skupa. Broj niti je ograničen brojem logičkih procesora na tim jezgrama.
+Program ispisuje njihove brojeve i stvarni broj niti tokom mapiranja.
+
+Primjer iz foldera `OpenMP_SIMD` nakon kompajliranja u PowerShellu
+
+```powershell
+$env:OMP_NUM_THREADS = "2"
+.\mapper.exe --ref ../data/big_ref.fa --reads ../data/big_reads.fq --out big_p.tsv
+```
+
+Ako Windows prijavljuje samo jednu klasu jezgara ili više procesorskih grupa,
+mapper u režimu `p` prekida rad. Za naslijeđeni afinitet koristi `--cores all`,
+što je podrazumijevano izvan Windowsa.
 
 ## Prevođenje i pokretanje
 Kompajler: **g++ (GCC) ili clang++**, ne MSVC. Na Windowsu: MSYS2 (`mingw32-make` umjesto `make`).
@@ -12,8 +33,8 @@ make bench      # 5 mil. baza, 50.000 readova, 5 mjerenja + 1 warmup
 
 Bez `make`:
 ```
-g++ -O2 -std=c++17 -fno-tree-vectorize -o mapper mapper.cpp
-g++ -O2 -std=c++17 -o gen_data gen_data.cpp
+g++ -O2 -std=c++17 -fno-tree-vectorize -fopenmp -march=native -o mapper mapper.cpp
+g++ -O2 -std=c++17 -fopenmp -o gen_data gen_data.cpp
 g++ -O2 -std=c++17 -fno-tree-vectorize -o test_align test_align.cpp
 ```
 
