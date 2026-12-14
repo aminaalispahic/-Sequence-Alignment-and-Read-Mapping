@@ -15,7 +15,53 @@
 #include <vector>
 #include "align.hpp"
 #include <omp.h>
+#include <cstdio>
+#ifdef _WIN32
+#include "../cpu_topology.hpp"
+#endif
 namespace sw {
+
+// Svaka nit zapisuje samo svoj CPU. Provjera i ispis su izvan paralelne regije.
+struct ThreadPlacement {
+#ifdef _WIN32
+    std::vector<DWORD_PTR> masks;
+    std::vector<int> observed;
+    size_t teamSize = 0;
+
+    void enable() {
+        masks = cpu::performanceThreadMasks(cpu::detectCores());
+        observed.resize(masks.size(), -1);
+    }
+
+    void record(size_t id, const cpu::ThreadPin& pin) {
+        if (masks.empty()) return;
+        if (id == 0) teamSize = omp_get_num_threads();
+        if (id >= masks.size()) return;
+        const unsigned processor = GetCurrentProcessorNumber();
+        observed[id] = pin.pinned() && masks[id] == (DWORD_PTR{1} << processor)
+                       ? static_cast<int>(processor) : -1;
+    }
+#endif
+    bool verify(const char* phase, bool report = true) const {
+#ifdef _WIN32
+        if (masks.empty()) return true;
+        if (!teamSize || teamSize > masks.size() ||
+            std::find(observed.begin(), observed.begin() + teamSize, -1) != observed.begin() + teamSize) {
+            std::fprintf(stderr, "%s: neuspjesno vezivanje niti.\n", phase);
+            return false;
+        }
+        if (report) {
+            std::fprintf(stderr, "%s | nit -> CPU:", phase);
+            for (size_t i = 0; i < teamSize; ++i) std::fprintf(stderr, " %zu->%d", i, observed[i]);
+            std::fprintf(stderr, "\n");
+        }
+#else
+        (void)phase;
+        (void)report;
+#endif
+        return true;
+    }
+};
 
 // Reverse-complement nad tekstom (koristi gen_data).
 inline std::string revComp(const std::string& s) {
@@ -84,16 +130,20 @@ struct KmerIndex {
             if (++valid >= k) pos[fill[code]++] = (uint32_t)(i - k + 1);
         }
     }*/
-        void build(const std::vector<uint8_t>& ref, int k_) {
+    void build(const std::vector<uint8_t>& ref, int k_, ThreadPlacement& placement) {
         k = k_;
         const uint64_t K = 1ULL << (2 * k), mask = K - 1;
         offs.resize(K + 1);
         std::vector<uint32_t> total(omp_get_max_threads() + 1, 0);
 
         // [A] Tim niti. Svaka nit je zadužena za SVOJ dio tabele offs.
-        #pragma omp parallel default(none) shared(ref, total) firstprivate(K, mask)
+        #pragma omp parallel default(none) shared(ref, total, placement) firstprivate(K, mask)
         {
             const int t = omp_get_thread_num(), nt = omp_get_num_threads();
+#ifdef _WIN32
+            cpu::ThreadPin pin(placement.masks, t);
+            placement.record(t, pin);
+#endif
             const uint64_t lo = K * t / nt, hi = K * (t + 1) / nt;   // moj dio: [lo, hi)
 
             // [B] Nule, samo u mom dijelu.

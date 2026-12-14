@@ -4,7 +4,7 @@
 //            [--k 12] [--match 3] [--mismatch -3] [--gap 2] [--margin 20] [--min-votes 2]
 //            [--max-cand 5] [--min-score 0.5] [--tol 10] [--eval 1]
 //            [--band 12] [--rel-votes 0.5] [--score-first 1]
-//            [--repeat 5] [--warmup 1]
+//            [--repeat 5] [--warmup 1] [--cores p] [--pin 0]
 // Izlaz (TSV): read_id  strand  pos  score  cigar  status   (pos je 0-indeksirana)
 //
 // Mjerenje (kao bench.hpp s Laba 1): faza mapiranja se pokreće `warmup` puta bez mjerenja,
@@ -19,9 +19,6 @@
 #include "fasta.hpp"
 #include "mapper.hpp"
 #include <omp.h>
-#ifdef _WIN32
-#include "../cpu_topology.hpp"
-#endif
 using namespace sw;
 using clk = std::chrono::steady_clock;
 static double since(clk::time_point t) { return std::chrono::duration<double>(clk::now() - t).count(); }
@@ -30,10 +27,16 @@ int main(int argc, char** argv) {
     std::map<std::string, std::string> o = {{"out", "results/map.tsv"}, {"k", "12"}, {"match", "3"}, {"mismatch", "-3"},
         {"gap", "2"}, {"margin", "20"}, {"min-votes", "2"}, {"max-cand", "5"}, {"min-score", "0.5"}, {"tol", "10"},
         {"max-occ", "500"}, {"eval", "1"}, {"rel-votes", "0.5"}, {"score-first", "1"}, {"band", "12"},
-        {"repeat", "1"}, {"warmup", "0"}};
+        {"repeat", "1"}, {"warmup", "0"}, {"pin", "0"}};
+    if (argc % 2 == 0) { std::cerr << "Nedostaje vrijednost argumenta.\n"; return 1; }
     for (int i = 1; i + 1 < argc; i += 2) o[std::string(argv[i]).substr(2)] = argv[i + 1];
     if (!o.count("ref") || !o.count("reads")) { std::cerr << "Potrebno: --ref <fasta> --reads <fastq/fasta>\n"; return 1; }
 
+    if (o["pin"] != "0" && o["pin"] != "1") {
+        std::cerr << "Koristi --pin 0 ili --pin 1.\n";
+        return 1;
+    }
+    ThreadPlacement placement;
     omp_set_dynamic(0);
 #ifdef _WIN32
     if (!o.count("cores")) o["cores"] = "p";
@@ -50,15 +53,16 @@ int main(int argc, char** argv) {
             }
             std::cerr << '\n';
             omp_set_num_threads(std::min(logical, omp_get_max_threads()));
+            if (o["pin"] == "1") placement.enable();
         } catch (const std::exception& e) {
             std::cerr << e.what() << " Za rad bez ogranicenja koristi --cores all.\n";
             return 1;
         }
-    } else if (o["cores"] != "all") {
+    } else if (o["cores"] != "all" || o["pin"] == "1") {
 #else
-    if (o.count("cores") && o["cores"] != "all") {
+    if ((o.count("cores") && o["cores"] != "all") || o["pin"] == "1") {
 #endif
-        std::cerr << "Podrzano: --cores all ili --cores p (samo Windows).\n";
+        std::cerr << "Koristi --cores all ili --cores p. --pin 1 zahtijeva Windows i --cores p.\n";
         return 1;
     }
 
@@ -79,7 +83,8 @@ int main(int argc, char** argv) {
     refs.clear();
     double tLoad = since(t);
 
-    t = clk::now(); KmerIndex idx; idx.build(ref, p.k); double tIndex = since(t);
+    t = clk::now(); KmerIndex idx; idx.build(ref, p.k, placement); double tIndex = since(t);
+    if (!placement.verify("Indeks")) return 1;
 
     // --- mapiranje: warmup + repeat mjerenja ---
     std::vector<MapResult> res(reads.size());
@@ -89,8 +94,12 @@ int main(int argc, char** argv) {
     for (int it = 0; it < warmup + repeat; ++it) {
         st = Stats{};
         t = clk::now();
-        #pragma omp parallel default(none) shared(reads, idx, ref, p, res, st, teamSize)
+        #pragma omp parallel default(none) shared(reads, idx, ref, p, res, st, teamSize, placement)
 {
+#ifdef _WIN32
+    cpu::ThreadPin pin(placement.masks, omp_get_thread_num());
+    placement.record(omp_get_thread_num(), pin);
+#endif
     Stats local;
 
     if (omp_get_thread_num() == 0) teamSize = omp_get_num_threads();
@@ -108,6 +117,7 @@ int main(int argc, char** argv) {
     }
 }
         const double sec = since(t);
+        if (!placement.verify("Mapiranje", it == warmup)) return 1;
         checksum = 0; for (auto& r : res) checksum = checksum * 31 + (uint64_t)r.pos + (uint64_t)r.score;   // "consume"
         if (it >= warmup) { runs.push_back(sec); runStats.push_back(st); }
     }
