@@ -33,8 +33,25 @@ try {
             foreach ($v in $variants) {
                 $modes = if ($n -eq 12) { 'all' } elseif (($round + [int]($v -eq 'OpenMP')) % 2) { 'p','all' } else { 'all','p' }
                 foreach ($mode in $modes) {
-                    $log = (& "$work/$v.exe" --ref data/big/big_ref.fa --reads data/big/big_reads.fq --out $out --cores $mode --pin 0 --warmup 1 --repeat $Repeat 2>&1 | Out-String)
-                    if ($LASTEXITCODE -or $log -notmatch "Niti: $n\b" -or ($mode -eq 'p') -ne ($log -match 'P-jezgra \| logicki procesori: 0 1 2 3\s') -or $log -match 'nit -> CPU:' -or (Get-FileHash $out).Hash -ne $expected) { throw "Provjera nije prosla: $log" }
+                    $info = [System.Diagnostics.ProcessStartInfo]::new()
+                    $info.FileName = "$work/$v.exe"
+                    $info.WorkingDirectory = $repo
+                    $info.UseShellExecute = $false
+                    $info.CreateNoWindow = $true
+                    $info.RedirectStandardError = $true
+                    foreach ($item in @('--ref','data/big/big_ref.fa','--reads','data/big/big_reads.fq',
+                                       '--out',$out,'--cores',$mode,'--pin','0','--warmup','1','--repeat',"$Repeat")) {
+                        $info.ArgumentList.Add($item)
+                    }
+                    $process = [System.Diagnostics.Process]::Start($info)
+                    try {
+                        $log = $process.StandardError.ReadToEnd()
+                        $process.WaitForExit()
+                        if ($process.ExitCode) { throw "$v $mode $n - $log" }
+                    } finally {
+                        $process.Dispose()
+                    }
+                    if ($log -notmatch "Niti: $n\b" -or ($mode -eq 'p') -ne ($log -match 'P-jezgra \| logicki procesori: 0 1 2 3\s') -or $log -match 'nit -> CPU:' -or (Get-FileHash $out).Hash -ne $expected) { throw "Provjera nije prosla: $log" }
                     if ($log -notmatch 'indeks ([\d.]+) \| mapiranje ([\d.]+).*ukupno ([\d.]+)') { throw $log }
                     $row = [pscustomobject]@{
                         commit=$revision; verzija=$v; krug=$round; jezgra=$mode; niti=$n; pin=0
