@@ -18,7 +18,7 @@ all: gen_data$(EXE) mapper$(EXE) test_align$(EXE)
 mapper$(EXE): mapper.cpp mapper.hpp align.hpp fasta.hpp simd_batch.hpp ../cpu_topology.hpp
 	$(CXX) $(CXXFLAGS) $(SERIAL) -fopenmp -march=native -o $@ mapper.cpp
 
-gen_data$(EXE): gen_data.cpp mapper.hpp align.hpp fasta.hpp
+gen_data$(EXE): gen_data.cpp mapper.hpp align.hpp fasta.hpp ../cpu_topology.hpp
 	$(CXX) $(CXXFLAGS) -fopenmp -o $@ gen_data.cpp
 test_align$(EXE): test_align.cpp align.hpp
 	$(CXX) $(CXXFLAGS) $(SERIAL) -o $@ test_align.cpp
