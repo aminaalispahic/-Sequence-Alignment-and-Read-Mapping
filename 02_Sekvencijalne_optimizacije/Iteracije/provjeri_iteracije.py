@@ -57,7 +57,7 @@ def check(work, rounds, datasets):
         print(version.name, "OK", flush=True)
 
     for ds in datasets:
-        data = reference / "data"
+        data = root.parents[1] / "data" / ds
         args = ["--ref", str(data / (ds + "_ref.fa")), "--reads", str(data / (ds + "_reads.fq")),
                 "--k", "12", "--band", "12", "--rel-votes", "0.5"]
         times = {version: [] for version in versions}

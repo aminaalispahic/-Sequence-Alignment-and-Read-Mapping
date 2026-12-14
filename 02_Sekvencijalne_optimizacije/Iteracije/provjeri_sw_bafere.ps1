@@ -41,10 +41,10 @@ void printInputLayout() {
 #if PRS_PROBE_VERSION == 3
     std::string ref;
     {
-        const auto refs = sw::readSequences("data/big_ref.fa");
+        const auto refs = sw::readSequences("../../data/big/big_ref.fa");
         ref = sw::encodeSequence(refs.at(0).seq);
     }
-    const auto reads = sw::makeBatch(sw::readSequences("data/big_reads.fq"));
+    const auto reads = sw::makeBatch(sw::readSequences("../../data/big/big_reads.fq"));
     size_t idBytes = 0;
     for (const auto& id : reads.ids) idBytes += id.size();
     std::printf("Readovi: %zu | referenca: %zu B\n", reads.size(), ref.size());
@@ -55,8 +55,8 @@ void printInputLayout() {
     std::printf("Tekst ID-eva: %zu B | objekti za ID-eve: %zu B\n",
                 idBytes, reads.ids.size() * sizeof(reads.ids[0]));
 #else
-    const auto refs = sw::readSequences("data/big_ref.fa");
-    const auto reads = sw::readSequences("data/big_reads.fq");
+    const auto refs = sw::readSequences("../../data/big/big_ref.fa");
+    const auto reads = sw::readSequences("../../data/big/big_reads.fq");
     size_t bases = 0, qualities = 0, idBytes = 0;
     for (const auto& record : reads) {
         bases += record.seq.size();

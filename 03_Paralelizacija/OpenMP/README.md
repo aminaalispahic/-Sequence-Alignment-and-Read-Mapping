@@ -13,7 +13,7 @@ Primjer iz foldera `OpenMP` nakon kompajliranja mappera u PowerShellu
 g++ -std=c++17 core_info.cpp -o core_info.exe
 .\core_info.exe
 $env:OMP_NUM_THREADS = "2"
-.\mapper.exe --ref ../data/big_ref.fa --reads ../data/big_reads.fq --out big_p.tsv
+.\mapper.exe --ref ../../data/big/big_ref.fa --reads ../../data/big/big_reads.fq --out big_p.tsv
 ```
 
 Opcija `--cores p` je podrazumijevana na Windowsu. Ako sistem prijavljuje samo
@@ -28,7 +28,7 @@ preostale logičke procesore. Ova opcija zahtijeva Windows i `--cores p`.
 
 ```powershell
 $env:OMP_NUM_THREADS = "2"
-.\mapper.exe --ref ../data/big_ref.fa --reads ../data/big_reads.fq --out big_pin.tsv --pin 1
+.\mapper.exe --ref ../../data/big/big_ref.fa --reads ../../data/big/big_reads.fq --out big_pin.tsv --pin 1
 ```
 
 Raspored se provjerava pri ulasku u paralelnu izgradnju indeksa i u svako

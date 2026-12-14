@@ -14,7 +14,7 @@ Primjer iz foldera `OpenMP_SIMD` nakon kompajliranja u PowerShellu
 
 ```powershell
 $env:OMP_NUM_THREADS = "2"
-.\mapper.exe --ref ../data/big_ref.fa --reads ../data/big_reads.fq --out big_p.tsv
+.\mapper.exe --ref ../../data/big/big_ref.fa --reads ../../data/big/big_reads.fq --out big_p.tsv
 ```
 
 Ako Windows prijavljuje samo jednu klasu jezgara ili više procesorskih grupa,
@@ -29,7 +29,7 @@ koristi preostale logičke procesore. Ova opcija zahtijeva Windows i `--cores p`
 
 ```powershell
 $env:OMP_NUM_THREADS = "2"
-.\mapper.exe --ref ../data/big_ref.fa --reads ../data/big_reads.fq --out big_pin.tsv --pin 1
+.\mapper.exe --ref ../../data/big/big_ref.fa --reads ../../data/big/big_reads.fq --out big_pin.tsv --pin 1
 ```
 
 Program provjerava raspored pri ulasku u paralelnu izgradnju indeksa i pri
