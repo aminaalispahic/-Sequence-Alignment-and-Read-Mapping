@@ -1,4 +1,24 @@
-# Sekvencijalni Smith–Waterman i read mapper (P21)
+# OpenMP read mapper (P21)
+
+## Izvršavanje na P-jezgrama
+
+Na Windowsu mapper prije učitavanja podataka ograničava proces na dostupna jezgra
+najviše klase performansi. Ograničenje važi za indeksiranje, mapiranje i ispis.
+Windows raspoređuje niti unutar te grupe. Broj niti je ograničen brojem dostupnih
+logičkih procesora na tim jezgrama. Manji broj zadaje se preko `OMP_NUM_THREADS`.
+
+Primjer iz foldera `OpenMP` nakon kompajliranja mappera u PowerShellu
+
+```powershell
+g++ -std=c++17 core_info.cpp -o core_info.exe
+.\core_info.exe
+$env:OMP_NUM_THREADS = "2"
+.\mapper.exe --ref ../data/big_ref.fa --reads ../data/big_reads.fq --out big_p.tsv
+```
+
+Opcija `--cores p` je podrazumijevana na Windowsu. Ako sistem prijavljuje samo
+jednu klasu ili više procesorskih grupa, program prekida rad uz poruku.
+Za naslijeđeni afinitet koristi `--cores all`. To je podrazumijevano izvan Windowsa.
 
 ## Prevođenje i pokretanje
 Kompajler: **g++ (GCC) ili clang++**, ne MSVC. Na Windowsu: MSYS2 (`mingw32-make` umjesto `make`).
@@ -12,8 +32,8 @@ make bench      # 5 mil. baza, 50.000 readova, 5 mjerenja + 1 warmup
 
 Bez `make`:
 ```
-g++ -O2 -std=c++17 -fno-tree-vectorize -o mapper mapper.cpp
-g++ -O2 -std=c++17 -o gen_data gen_data.cpp
+g++ -O2 -std=c++17 -fno-tree-vectorize -fopenmp -o mapper mapper.cpp
+g++ -O2 -std=c++17 -fopenmp -o gen_data gen_data.cpp
 g++ -O2 -std=c++17 -fno-tree-vectorize -o test_align test_align.cpp
 ```
 

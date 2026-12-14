@@ -15,7 +15,7 @@ endif
 
 all: gen_data$(EXE) mapper$(EXE) test_align$(EXE)
 
-mapper$(EXE): mapper.cpp mapper.hpp align.hpp fasta.hpp
+mapper$(EXE): mapper.cpp mapper.hpp align.hpp fasta.hpp ../cpu_topology.hpp
 	$(CXX) $(CXXFLAGS) $(SERIAL) -fopenmp -o $@ mapper.cpp
 
 gen_data$(EXE): gen_data.cpp mapper.hpp align.hpp fasta.hpp
