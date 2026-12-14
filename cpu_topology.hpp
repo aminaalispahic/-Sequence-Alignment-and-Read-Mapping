@@ -53,6 +53,43 @@ inline unsigned performanceClass(const std::vector<Core>& cores) {
     return high->efficiencyClass;
 }
 
+// Prvo po jedan logicki procesor sa svakog P-jezgra, zatim ostali SMT parnjaci.
+// Svaki element je maska za jednu nit. Raspored se pravi prije paralelne regije.
+inline std::vector<DWORD_PTR> performanceThreadMasks(std::vector<Core> cores) {
+    const auto pClass = performanceClass(cores);
+    std::vector<DWORD_PTR> masks;
+    bool remaining;
+    do {
+        remaining = false;
+        for (auto& core : cores) {
+            if (core.efficiencyClass != pClass || !core.availableMask) continue;
+            const DWORD_PTR first = core.availableMask & (0 - core.availableMask);
+            masks.push_back(first);
+            core.availableMask &= ~first;
+            if (core.availableMask) remaining = true;
+        }
+    } while (remaining);
+    if (masks.empty()) throw std::runtime_error("Proces nema dostupnih P-jezgara.");
+    return masks;
+}
+
+// Lokalni objekat svake OpenMP niti. Afinitet se vraca na izlazu iz bloka
+// jer OpenMP moze ponovo koristiti istu nit u narednoj paralelnoj regiji.
+class ThreadPin {
+    DWORD_PTR previous = 0;
+public:
+    ThreadPin(const std::vector<DWORD_PTR>& masks, size_t threadId) noexcept {
+        if (threadId < masks.size())
+            previous = SetThreadAffinityMask(GetCurrentThread(), masks[threadId]);
+    }
+    ThreadPin(const ThreadPin&) = delete;
+    ThreadPin& operator=(const ThreadPin&) = delete;
+    bool pinned() const noexcept { return previous != 0; }
+    ~ThreadPin() {
+        if (previous) SetThreadAffinityMask(GetCurrentThread(), previous);
+    }
+};
+
 // Ogranicenje procesa vrijedi i za OpenMP niti koje ce se tek kreirati.
 inline DWORD_PTR restrictToPerformanceCores() {
     const auto cores = detectCores();
