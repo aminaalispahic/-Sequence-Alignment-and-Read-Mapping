@@ -1,6 +1,35 @@
 # 04 · Rezultati mjerenja
 
-## Profiliranje pomoću VTunea
+## Sekvencijalna implementacija · Microarchitecture Exploration
+
+Na skupu `big` (50.000 readova, referenca od 5.000.000 baza) jedan prolaz optimizovane verzije trajao je **2,241 s**, a početne verzije **131,213 s**. Omjer izmjerenih vremena iznosi **58,55×**, što odgovara smanjenju trajanja za **98,29%**.
+
+![Trajanje jednog prolaza početne i optimizovane verzije](Grafikoni/VTune-Sekvencijalna.svg)
+
+| Verzija | Zagrijavanja | Mjerena mapiranja | VTune Elapsed Time |
+|---|---:|---:|---:|
+| [Početna](../01_Pocetna_implementacija/) | 0 | 1 | 131,213 s |
+| [Optimizovana](../02_Sekvencijalne_optimizacije/Optimizacije/) | 0 | 1 | 2,241 s |
+| Optimizovana | 1 | 5 | 10,464 s |
+
+Ubrzanje je izračunato iz prva dva pokretanja. Svaka vrijednost predstavlja trajanje cijelog procesa. Treće pokretanje uključuje šest prolaza mapiranja, dok se učitavanje i indeksiranje obavljaju jednom. Za poređenje s paralelnim verzijama broj prolaza je usklađen, ali se razlikuje vrsta VTune analize.
+
+### Šta se promijenilo u jednom prolazu
+
+| Metrika | Početna | Optimizovana |
+|---|---:|---:|
+| Broj završenih instrukcija (milijarde) | 510,08 | 12,62 |
+| Ciklusi po instrukciji (CPI) | 0,838 | 0,653 |
+| Retiring na P-jezgrama | 17,8% | 26,2% |
+| Front-End Bound na P-jezgrama | 38,1% | 17,2% |
+| Bad Speculation na P-jezgrama | 33,4% | 28,1% |
+| Back-End Bound na P-jezgrama | 10,6% | 28,5% |
+
+Početna verzija izvršila je 40,42 puta više instrukcija. Optimizovana verzija filtrira kandidate i ograničava računanje na traku Smith–Waterman matrice. Izmjereno ubrzanje tako obuhvata i smanjenje količine posla.
+
+[CSV s tri sekvencijalna mjerenja](Sekvencijalni/VTune-Sekvencijalna.csv) sadrži vrijednosti iz VTune sažetaka. Prazna polja označavaju metrike koje nisu vidljive u dostavljenom prikazu.
+
+## OpenMP i OpenMP + SIMD · Threading
 
 ![Vrijeme izvršavanja u sekundama po broju niti i vrsti jezgara](Grafikoni/VTune-Threading.svg)
 

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 258" role="img" aria-labelledby="title desc">
+  <title id="title">Sekvencijalno izvršavanje na skupu big</title>
+  <desc id="desc">Jedan prolaz bez zagrijavanja. Početna verzija 131,213 sekundi, optimizovana 2,241 sekundu.</desc>
+  <rect width="840" height="258" rx="14" fill="#f8fafc"/>
+  <g font-family="Segoe UI, sans-serif" fill="#172e45">
+    <text x="24" y="35" font-size="22" font-weight="bold">Vrijeme izvršavanja u VTuneu (s)</text>
+    <text x="24" y="60" font-size="15">50.000 readova · jedan prolaz bez zagrijavanja</text>
+    <g stroke="#d5dfe9">
+      <path d="M150 84V199 M255 84V199 M360 84V199 M465 84V199 M570 84V199 M675 84V199"/>
+    </g>
+    <g font-size="16">
+      <text x="24" y="118">Početna</text>
+      <rect x="150" y="96" width="551.095" height="32" fill="#21558c"/>
+      <text x="713" y="118" font-weight="bold">131,213 s</text>
+      <text x="24" y="175">Optimizovana</text>
+      <rect x="150" y="153" width="9.412" height="32" fill="#008373"/>
+      <text x="172" y="175" font-weight="bold">2,241 s</text>
+    </g>
+    <g text-anchor="middle" font-size="14" fill="#516478">
+      <text x="150" y="222">0</text><text x="255" y="222">25</text>
+      <text x="360" y="222">50</text><text x="465" y="222">75</text>
+      <text x="570" y="222">100</text><text x="675" y="222">125</text>
+    </g>
+  </g>
+</svg>
