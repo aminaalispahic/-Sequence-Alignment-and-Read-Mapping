@@ -53,11 +53,11 @@ def check(work, rounds, datasets):
     for version in versions:
         programs[version] = build(version, "mapper", work)
         if version in versions[1:4]:
-            subprocess.run([build(version, "test_align", work)], check=True, cwd=work)
+            run_mapper([build(version, "test_align", work)], work)
         print(version.name, "OK", flush=True)
 
     for ds in datasets:
-        data = reference / "data"
+        data = root.parents[1] / "data" / ds
         args = ["--ref", str(data / (ds + "_ref.fa")), "--reads", str(data / (ds + "_reads.fq")),
                 "--k", "12", "--band", "12", "--rel-votes", "0.5"]
         times = {version: [] for version in versions}

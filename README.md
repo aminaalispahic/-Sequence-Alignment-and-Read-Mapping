@@ -4,13 +4,45 @@ Projekat iz predmeta **Paralelni računarski sistemi**. Implementiran je read ma
 k-mer indeksu i Smith-Waterman poravnanju. Serijska verzija je prvo optimizovana, a zatim
 ubrzana paralelizacijom (OpenMP) i vektorizacijom (SIMD). GPU verzija (CUDA) je u planu.
 
+## Vodič kroz projekat
+
+| Faza | Šta pogledati |
+|---|---|
+| [01 · Početna implementacija](01_Pocetna_implementacija/) | Sortirani indeks i puna matrica za svaku kandidatsku regiju |
+| [02 · Sekvencijalne optimizacije](02_Sekvencijalne_optimizacije/) | [Iteracije V0–V11](02_Sekvencijalne_optimizacije/Iteracije/) i [finalna referenca](02_Sekvencijalne_optimizacije/Optimizacije/) |
+| [03 · Paralelizacija](03_Paralelizacija/) | [SIMD](03_Paralelizacija/SIMD/), [OpenMP](03_Paralelizacija/OpenMP/) i [OpenMP + SIMD](03_Paralelizacija/OpenMP_SIMD/) |
+| [04 · Rezultati](04_Rezultati/) | Mjerenja po verziji, broj niti, poređenje jezgara i grafikoni |
+| [Dokumentacija](Dokumentacija/) | Plan, literatura, izvještaji i postavke za Intel VTune |
+
+[Izvještaj za prvi dio projekta](Dokumentacija/Izvjestaj%20za%20prvi%20dio%20projekta.docx)
+
+## Prvo pokretanje
+
+Iz korijena repozitorija pokrenuti sljedeće komande. Potrebni su Python 3.9+ i GCC s podrškom za C++17 i OpenMP. U PowerShellu skripta automatski traži GCC i u `C:\msys64\ucrt64\bin`.
+
+```powershell
+python scripts/prs.py test --cores all
+python scripts/prs.py bench --dataset big --threads 4 --cores all
+```
+
+Prva komanda kompajlira svih pet verzija, pokreće testove poravnanja i poredi TSV izlaze na 257 sintetičkih readova bez grešaka. Druga poredi četiri optimizovane verzije na istom ulazu, uz jedno zagrijavanje i pet mjerenja mapiranja. Izvršni fajlovi i novi TSV izlazi idu u lokalni `build/`.
+
+Za Windows s prepoznatim P-jezgrama ponoviti eksperiment sa i bez vezivanja niti.
+
+```powershell
+python scripts/prs.py bench --dataset big --threads 2 --cores p --pin 0
+python scripts/prs.py bench --dataset big --threads 2 --cores p --pin 1
+```
+
+Broj niti i afinitet primjenjuju se samo na OpenMP varijante. [Upute za testiranje](scripts/) opisuju pojedinačne komande i uslove poređenja.
+
 ## Šta program radi
 
 Za svaki kratki DNK read (očitanje, obično ~150 baza) program traži gdje se nalazi u dugom
 referentnom genomu. Readovi mogu sadržavati zamjene, umetanja i brisanja baza, pa se ne traži
 tačno poklapanje, nego najbolje lokalno poravnanje.
 
-Ulaz:
+Ulazi su u zajedničkom folderu [data](data/).
 
 - **referentni genom** u FASTA formatu (ime sekvence i niz baza A, C, G, T);
 - **readovi** u FASTQ formatu (uz svaku bazu je i ocjena kvaliteta, koju mapper ne koristi).
@@ -26,7 +58,7 @@ Izlaz je **TSV tabela** s jednim redom po readu:
 | `cigar` | opis poravnanja, npr. `3S145M2S` |
 | `status` | `mapped`, `ambiguous` ili `unmapped` |
 
-## Kako radi: seed-and-extend
+## Kako radi seed-and-extend
 
 Pokretanje Smith-Watermana nad cijelim genomom za svaki read bilo bi presporo. Zato program
 prvo brzo nađe nekoliko mogućih mjesta, a precizno poravnanje radi samo na njima.
@@ -82,6 +114,8 @@ vektorizacijom preko više readova.
 Ponašanje bez ovih algoritamskih optimizacija može se dobiti opcijama
 `--band -1 --rel-votes 0 --score-first 0` (puni SW, bez relativnog praga, traceback za sve kandidate).
 
+Traka i relativni prag glasova mogu promijeniti rezultat u odnosu na početnu verziju.
+
 ## Paralelizacija (OpenMP)
 
 Readovi su međusobno nezavisni, pa ih više niti može obrađivati istovremeno.
@@ -135,7 +169,7 @@ napajanja i od temperature. Za stabilna i uporediva mjerenja OpenMP verzije na W
 
 - preko Windows API-ja detektuju koja su jezgra P-jezgra i ograničavaju proces na njihove logičke
   procesore (`--cores p`, podrazumijevano na Windowsu);
-- broj niti postavljaju na broj tih logičkih procesora;
+- broj niti ograničavaju na broj tih logičkih procesora, uz mogućnost zadavanja manjeg broja pomoću `OMP_NUM_THREADS`;
 - uz `--pin 1` vezuju svaku nit za tačno određen logički procesor, prvo po jednu nit na svako
   fizičko P-jezgro, pa na preostale;
 - uz `--cores all` rade bez ograničenja, na svim jezgrima.
@@ -143,7 +177,7 @@ napajanja i od temperature. Za stabilna i uporediva mjerenja OpenMP verzije na W
 Vektorizovani kod se time ne mijenja. Na P-jezgrima se 256-bitne AVX2 instrukcije izvršavaju u
 punoj širini, dok ih E-jezgra interno dijele na dvije 128-bitne polovine.
 
-## Prevođenje
+## Prevođenje pojedinačne verzije
 
 Potreban je **g++ (GCC)** s podrškom za C++17 i OpenMP. MSVC nije podržan.
 Na Windowsu se koristi [MSYS2](https://www.msys2.org/) UCRT64, a OpenMP biblioteka se instalira posebno:
@@ -152,7 +186,13 @@ Na Windowsu se koristi [MSYS2](https://www.msys2.org/) UCRT64, a OpenMP bibliote
 pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-libgomp
 ```
 
-Prevođenje pomoću Makefile-a (na Windowsu `mingw32-make` umjesto `make`):
+Iz korijena projekta prvo pređite u folder odabrane verzije. Primjer za OpenMP + SIMD
+
+```powershell
+cd 03_Paralelizacija/OpenMP_SIMD
+```
+
+Sljedeće komande koriste lokalni Makefile te verzije. Na Windowsu koristite `mingw32-make` umjesto `make`.
 
 ```
 make            # mapper, gen_data i test_align
@@ -180,9 +220,10 @@ Mali primjer (genom od milion baza, 10.000 readova):
 make demo
 ```
 
-Ili ručno:
+Za ručno pokretanje prvo napravite lokalne foldere za generisani primjer.
 
 ```
+make dirs
 ./gen_data --ref-len 1000000 --reads 10000 --out data/sim
 ./mapper --ref data/sim_ref.fa --reads data/sim_reads.fq --out results/sim.tsv
 ```
@@ -197,28 +238,35 @@ Folderi `data/` i `results/` prave se automatski.
 
 ## Pokretanje na P-jezgrima (Windows, PowerShell)
 
+Iz foldera `03_Paralelizacija/OpenMP_SIMD` koristite zajednički skup `big`. Primjer sa dvije niti
+
+```powershell
+$env:OMP_NUM_THREADS = "2"
+New-Item -ItemType Directory -Force results
+```
+
 Samo P-jezgra, raspored niti bira Windows (podrazumijevano):
 
 ```powershell
-.\mapper.exe --ref data/big_ref.fa --reads data/big_reads.fq --out results/omp_simd_p.tsv --cores p --pin 0 --warmup 1 --repeat 5
+.\mapper.exe --ref ../../data/big/big_ref.fa --reads ../../data/big/big_reads.fq --out results/omp_simd_p.tsv --cores p --pin 0 --warmup 1 --repeat 5
 ```
 
 Samo P-jezgra, svaka nit vezana za svoj logički procesor:
 
 ```powershell
-.\mapper.exe --ref data/big_ref.fa --reads data/big_reads.fq --out results/omp_simd_pin.tsv --cores p --pin 1 --warmup 1 --repeat 5
+.\mapper.exe --ref ../../data/big/big_ref.fa --reads ../../data/big/big_reads.fq --out results/omp_simd_pin.tsv --cores p --pin 1 --warmup 1 --repeat 5
 ```
 Sva jezgra, bez ograničenja (`--pin 1` tada nije dozvoljen):
 
 ```powershell
-.\mapper.exe --ref data/big_ref.fa --reads data/big_reads.fq --out results/omp_simd_all.tsv --cores all --warmup 1 --repeat 5
+.\mapper.exe --ref ../../data/big/big_ref.fa --reads ../../data/big/big_reads.fq --out results/omp_simd_all.tsv --cores all --warmup 1 --repeat 5
 ```
 
 Na početku ispisa program navodi logičke procesore P-jezgara (npr. `P-jezgra | logicki procesori: 0 1 2 3`),
 uz `--pin 1` i raspored niti po procesorima (npr. `0->0 1->2`), a zatim stvarni broj niti (`Niti: 4`).
 Ako Windows ne razlikuje klase jezgara, program prekida rad uz poruku, a tada se koristi `--cores all`.
 
-Za VTune se isti parametri upisuju u *Application parameters*, uz `--repeat 20` umjesto `--repeat 5`.
+Za mjerenja iz [pregleda rezultata](04_Rezultati/) korišteni su `--warmup 1 --repeat 5`. [Upute za VTune](Dokumentacija/VTune/) navode putanje u odnosu na izabrani radni direktorij.
 
 ## Opcije mappera
 
@@ -243,7 +291,7 @@ Za VTune se isti parametri upisuju u *Application parameters*, uz `--repeat 20` 
 | `--cores` | `p` (Windows) | `p` = samo P-jezgra, `all` = sva jezgra |
 | `--pin` | 0 | `1` = svaka nit vezana za svoj logički procesor |
 
-Broj niti može se ograničiti varijablom `OMP_NUM_THREADS`.
+Opcije `--cores`, `--pin` i varijabla `OMP_NUM_THREADS` primjenjuju se na OpenMP i OpenMP + SIMD.
 
 Program na kraju ispisuje broj niti, broj mapiranih readova, tačnost, vremena po fazama
 (učitavanje, indeks, mapiranje, seeding, extension, ispis), GCUPS i checksum rezultata.
@@ -254,7 +302,7 @@ Uz `--repeat` veće od 1 ispisuje se medijan, minimum i maksimum vremena mapiran
 - **Testovi poravnanja** (`make test`): banded Smith-Waterman s trakom preko cijele matrice mora
   dati isti rezultat kao puni Smith-Waterman, a skorovi se mogu porediti i s Biopython `PairwiseAligner`.
 - **Isti izlaz kao serijska verzija:** paralelna i vektorizovana verzija moraju dati identičan TSV fajl.
-  Poredi se `Checksum` iz ispisa ili cijeli fajl:
+  Kontrolna suma obuhvata poziciju i skor. Za provjeru svih šest kolona uporedite cijele fajlove.
 
   ```powershell
   (Get-FileHash <paralelni_rezultat>.tsv).Hash -eq (Get-FileHash <serijski_rezultat>.tsv).Hash
@@ -268,10 +316,10 @@ Uz `--repeat` veće od 1 ispisuje se medijan, minimum i maksimum vremena mapiran
 - Jednonitno mjerenje na Windowsu može se zaključati na jedno P-jezgro:
 
   ```powershell
-  cmd /c "start /b /wait /affinity 1 mapper.exe --ref data/big_ref.fa --reads data/big_reads.fq --out results/s.tsv --repeat 5 --warmup 1"
+  $env:OMP_NUM_THREADS = "1"
+  cmd /c "start /b /wait /affinity 1 mapper.exe --ref ../../data/big/big_ref.fa --reads ../../data/big/big_reads.fq --out results/s.tsv --repeat 5 --warmup 1"
   ```
 
 - Za profiliranje u Intel VTune-u (Threading, Microarchitecture Exploration) u postavkama treba
-  dodati putanju do MSYS2 biblioteka (`PATH` = `C:\msys64\ucrt64\bin`) i `--repeat 20`, da mjerenje
-  traje dovoljno dugo. Hardverska mjerenja traže pokretanje VTune-a kao administrator.
-
+  dodati putanju do MSYS2 biblioteka (`PATH` = `C:\msys64\ucrt64\bin`) za dinamički povezane programe. Za duža profiliranja može se koristiti `--repeat 20`.
+  Pri poređenju ukupnog vremena zadržite isti broj prolaza. Hardverska mjerenja traže pokretanje VTune-a kao administrator.

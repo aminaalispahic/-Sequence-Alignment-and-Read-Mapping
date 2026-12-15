@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 562" role="img" aria-labelledby="title desc">
+<title id="title">Trajanje VTune pokretanja u sekundama</title>
+<desc id="desc">Poređenje OpenMP i OpenMP sa SIMD obradom za sedam konfiguracija. Podaci su u tabeli ispod grafikona.</desc>
+<rect width="840" height="562" fill="#f8fafc" rx="14"/>
+<g font-family="Segoe UI, sans-serif" fill="#172e45" font-size="15">
+<text x="24" y="36" font-size="22" font-weight="bold">Vrijeme izvršavanja u VTuneu (s)</text>
+<text x="24" y="63">50.000 readova · jedno zagrijavanje i pet mapiranja · bez pinovanja</text>
+<rect x="24" y="83" width="16" height="14" fill="#21558c"/><text x="48" y="96">OpenMP</text>
+<rect x="160" y="83" width="16" height="14" fill="#008373"/><text x="184" y="96">OpenMP + SIMD</text>
+<text x="24" y="145">Sva · 1 nit</text>
+<rect x="146" y="125" width="229.45" height="15" fill="#21558c"/><text x="384" y="138">9,976</text>
+<rect x="146" y="145" width="89.88" height="15" fill="#008373"/><text x="245" y="158">3,908</text>
+<text x="24" y="205">Sva · 2 niti</text>
+<rect x="146" y="185" width="193.27" height="15" fill="#21558c"/><text x="348" y="198">8,403</text>
+<rect x="146" y="205" width="79.10" height="15" fill="#008373"/><text x="234" y="218">3,439</text>
+<text x="24" y="265">Sva · 4 niti</text>
+<rect x="146" y="245" width="114.95" height="15" fill="#21558c"/><text x="270" y="258">4,998</text>
+<rect x="146" y="265" width="47.24" height="15" fill="#008373"/><text x="202" y="278">2,054</text>
+<text x="24" y="325">Sva · 12 niti</text>
+<rect x="146" y="305" width="51.64" height="15" fill="#21558c"/><text x="207" y="318">2,245</text>
+<rect x="146" y="325" width="33.93" height="15" fill="#008373"/><text x="189" y="338">1,475</text>
+<path d="M24 359 H816" stroke="#c4d2dd"/>
+<text x="24" y="399">P · 1 nit</text>
+<rect x="146" y="379" width="575.48" height="15" fill="#21558c"/><text x="730" y="392">25,021</text>
+<rect x="146" y="399" width="180.34" height="15" fill="#008373"/><text x="335" y="412">7,841</text>
+<text x="24" y="459">P · 2 niti</text>
+<rect x="146" y="439" width="237.64" height="15" fill="#21558c"/><text x="393" y="452">10,332</text>
+<rect x="146" y="459" width="86.11" height="15" fill="#008373"/><text x="241" y="472">3,744</text>
+<text x="24" y="519">P · 4 niti</text>
+<rect x="146" y="499" width="140.94" height="15" fill="#21558c"/><text x="296" y="512">6,128</text>
+<rect x="146" y="519" width="53.59" height="15" fill="#008373"/><text x="209" y="532">2,330</text>
+</g></svg>
