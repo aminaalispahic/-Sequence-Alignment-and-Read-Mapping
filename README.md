@@ -14,7 +14,7 @@ ubrzana paralelizacijom (OpenMP) i vektorizacijom (SIMD). GPU verzija (CUDA) je 
 | [04 · Rezultati](04_Rezultati/) | Mjerenja po verziji, broj niti, poređenje jezgara i grafikoni |
 | [Dokumentacija](Dokumentacija/) | Plan, literatura, izvještaji i postavke za Intel VTune |
 
-[Izvještaj za prvi dio projekta](Dokumentacija/Izvjestaj%20za%20prvi%20dio%20projekta.docx)
+[Finalni izvještaj za prvi dio projekta](Dokumentacija/Finalni%20izvje%C5%A1taj%20za%20prvi%20dio%20projekta.pdf)
 
 ## Prvo pokretanje
 
