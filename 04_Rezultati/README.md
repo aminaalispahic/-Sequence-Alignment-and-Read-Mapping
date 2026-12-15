@@ -31,6 +31,17 @@ Početna verzija izvršila je 40,42 puta više instrukcija. Optimizovana verzija
 
 ## OpenMP i OpenMP + SIMD · Threading
 
+### Uslovi testiranja za svih 14 konfiguracija
+
+Svako pokretanje programa obuhvata **1 prolaz za zagrijavanje i 5 mjerenih ponavljanja**, ukupno **6 prolaza mapiranja** istog skupa podataka.
+
+| Postavka | Vrijednost |
+|---|---|
+| Skup podataka | `big` · 50.000 readova |
+| Argumenti mappera | `--warmup 1 --repeat 5` |
+| Analiza u Intel VTuneu | [Threading](../Dokumentacija/VTune/) |
+| Vrijeme na grafikonu i u tabeli | *Elapsed Time* cijelog pokretanja, uključujući zagrijavanje, svih pet mjerenih prolaza, učitavanje, indeksiranje i ispis |
+
 ![Vrijeme izvršavanja u sekundama po broju niti i vrsti jezgara](Grafikoni/VTune-Threading.svg)
 
 | Dostupna jezgra | Niti | OpenMP (s) | OpenMP + SIMD (s) |
@@ -43,7 +54,7 @@ Početna verzija izvršila je 40,42 puta više instrukcija. Optimizovana verzija
 | P | 2 | 10,332 | 3,744 |
 | P | 4 | 6,128 | 2,330 |
 
-[CSV s podacima iz 14 VTune sažetaka](Poredjenja/VTune-Threading.csv) bilježi ukupno vrijeme procesa, efektivnu iskorištenost i prosječan broj efektivno aktivnih logičkih procesora. [Postavke mjerenja](../Dokumentacija/VTune/) uključuju zagrijavanje i pet ponavljanja. Najkraće zabilježeno vrijeme bilo je 1,475 s za OpenMP + SIMD sa 12 niti. Jednonitna vremena na P-jezgrama znatno odstupaju i treba ih ponoviti prije zaključka o ubrzanju.
+[CSV s podacima iz 14 VTune sažetaka](Poredjenja/VTune-Threading.csv) bilježi ukupno vrijeme procesa, efektivnu iskorištenost i prosječan broj efektivno aktivnih logičkih procesora. Najkraće zabilježeno vrijeme bilo je 1,475 s za OpenMP + SIMD sa 12 niti. Jednonitna vremena na P-jezgrama znatno odstupaju i treba ih ponoviti prije zaključka o ubrzanju.
 
 ## Provjera mapiranja
 
