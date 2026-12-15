@@ -1,0 +1,391 @@
+diff --git a/V11/Makefile b/V11/Makefile
+new file mode 100644
+index 0000000..b85746b
+--- /dev/null
++++ b/V11/Makefile
+@@ -0,0 +1,53 @@
++# Release build (optimizacije uključene). Kompajler: g++ (GCC) ili clang++, ne MSVC.
++#   make            -> gen_data, mapper, test_align
++#   make test       -> pokreće testove
++#   make demo       -> mali primjer (generisanje + mapiranje)
++#   make bench      -> veći primjer, 5 mjerenja + 1 warmup (medijan)
++# Serijska verzija se prevodi s -fno-tree-vectorize (kao skalarna verzija na Labu 1),
++# da bi poređenje sa SIMD/OpenMP/CUDA verzijama kasnije bilo pošteno.
++CXX      ?= g++
++CXXFLAGS ?= -O2 -std=c++17 -Wall -Wextra
++SERIAL   := -fno-tree-vectorize
++
++ifeq ($(OS),Windows_NT)
++  EXE := .exe
++endif
++
++all: gen_data$(EXE) mapper$(EXE) test_align$(EXE)
++
++mapper$(EXE): mapper.cpp mapper.hpp align.hpp fasta.hpp
++	$(CXX) $(CXXFLAGS) $(SERIAL) -o $@ mapper.cpp
++gen_data$(EXE): gen_data.cpp mapper.hpp align.hpp fasta.hpp
++	$(CXX) $(CXXFLAGS) -o $@ gen_data.cpp
++test_align$(EXE): test_align.cpp align.hpp
++	$(CXX) $(CXXFLAGS) $(SERIAL) -o $@ test_align.cpp
++
++test: test_align$(EXE)
++	./test_align$(EXE)
++
++ifeq ($(OS),Windows_NT)
++dirs:
++	@if not exist data mkdir data
++	@if not exist results mkdir results
++else
++dirs:
++	@mkdir -p data results
++endif
++
++demo: all dirs
++	./gen_data$(EXE) --ref-len 1000000 --reads 10000 --out data/sim
++	./mapper$(EXE) --ref data/sim_ref.fa --reads data/sim_reads.fq --out results/sim.tsv
++
++bench: all dirs
++	./gen_data$(EXE) --ref-len 5000000 --reads 50000 --sub 0.02 --out data/big
++	./mapper$(EXE) --ref data/big_ref.fa --reads data/big_reads.fq --out results/big.tsv --repeat 5 --warmup 1
++
++ifeq ($(OS),Windows_NT)
++clean:
++	-del /Q gen_data.exe mapper.exe test_align.exe 2>nul
++else
++clean:
++	rm -f gen_data mapper test_align
++endif
++
++.PHONY: all test dirs demo bench clean
+\ No newline at end of file
+diff --git a/V11/README.md b/V11/README.md
+new file mode 100644
+index 0000000..01a6c9c
+--- /dev/null
++++ b/V11/README.md
+@@ -0,0 +1,61 @@
++# Sekvencijalni Smith–Waterman i read mapper (P21)
++
++## Prevođenje i pokretanje
++Kompajler: **g++ (GCC) ili clang++**, ne MSVC. Na Windowsu: MSYS2 (`mingw32-make` umjesto `make`).
++
++```
++make            # release build (-O2)
++make test       # testovi
++make demo       # mali primjer
++make bench      # 5 mil. baza, 50.000 readova, 5 mjerenja + 1 warmup
++```
++
++Bez `make`:
++```
++g++ -O2 -std=c++17 -fno-tree-vectorize -o mapper mapper.cpp
++g++ -O2 -std=c++17 -o gen_data gen_data.cpp
++g++ -O2 -std=c++17 -fno-tree-vectorize -o test_align test_align.cpp
++```
++
++| Fajl | Sadržaj |
++|---|---|
++| `align.hpp` | SW (puni + traceback + CIGAR), SW score-only, **banded SW** (score-only i s tracebackom) nad kodiranim bazama |
++| `fasta.hpp` | Čitanje FASTA/FASTQ (auto-detekcija), pisanje FASTA/FASTQ |
++| `mapper.hpp` | SoA readovi (`ReadBatch`), k-mer indeks (direktna tabela), seeding s glasanjem po dijagonali, extension, izbor najboljeg hita |
++| `mapper.cpp` | CLI mapper, mjerenje (warmup + medijan), tačnost, GCUPS |
++| `gen_data.cpp` | Generator sintetičke reference i readova |
++| `test_align.cpp` | Jedinični i nasumični testovi (uklj. banded == puni SW); `--stdin` za poređenje s Biopythonom |
++| `compare_biopython.py` | Poređenje skorova s Biopython `PairwiseAligner` |
++
++## Optimizacije serijske verzije (prema Labu 1)
++| Optimizacija | Zašto |
++|---|---|
++| Release build `-O2`, GCC/Clang | Optimizacije kompajlera; MSVC slabo vektorizuje |
++| `-fno-tree-vectorize` za serijsku verziju | Pošten baseline za poređenje sa SIMD/OpenMP/CUDA |
++| SoA readovi: jedan niz baza + niz početaka | Sekvencijalan pristup memoriji umjesto `vector<string>` |
++| Baze kodirane jednom (A=0,C=1,G=2,T=3,N=4) | Nema ponovnog kodiranja u petljama, manje memorije |
++| Indeks kao direktna tabela (counting sort + prefiksna suma) | Seeding je memory bound: 2 čitanja umjesto binarne pretrage (~23 keš promašaja) |
++| Relativni prag glasova (`--rel-votes 0.5`) | Izbacuje lažne kandidate (~10 → ~1 poravnanje po readu) |
++| Banded SW (`--band 12`), H u 2 reda | Manje ćelija; radni skup stane u L1 keš → compute bound |
++| Traceback samo za najbolji kandidat | Ostali kandidati: samo skor |
++| Seeding u 3 prolaza sa software prefetchom | Seeding je memory bound: procesor čeka više keš promašaja istovremeno |
++| `thread_local` baferi, bez `substr` kopija | Nema alokacija po readu (spremno za OpenMP) |
++| Warmup + medijan, checksum rezultata | Pouzdano mjerenje; kompajler ne može izbaciti posao kao mrtav kod |
++
++Zašto se SW petlja ne vektorizuje: `cur[j]` zavisi od `cur[j-1]` (kao `prefix_scan`).
++Kompajler javlja `possible dependence` (`-fopt-info-vec-missed`). Rješenje u paralelnoj fazi:
++SIMD preko više readova (SoA), anti-dijagonale, tiling za duge nizove.
++
++## Ulaz / izlaz mappera
++- Ulaz: `--ref ref.fa` (FASTA), `--reads reads.fq` (FASTQ ili FASTA).
++- Parametri: `--k 12 --match 3 --mismatch -3 --gap 2 --margin 20 --min-votes 2 --max-cand 5 --min-score 0.5 --tol 10`
++  `--band 12 --rel-votes 0.5 --score-first 1 --repeat 1 --warmup 0`.
++- Stari način (za poređenje u izvještaju): `--band -1 --rel-votes 0 --score-first 0`.
++- Izlaz: TSV `read_id strand pos score cigar status` (pos 0-indeksirana; status: mapped / ambiguous / unmapped).
++- Na stderr: broj mapiranih, tačnost (ako ID reada sadrži `|pos=..|strand=..`), vremena po fazama, GCUPS, checksum.
++- k mora biti ≤ 13 (tabela ima 4^k ulaza; k=12 → 64 MB).
++
++## Konvencije
++- X = read (redovi), Y = referenca (kolone); CIGAR kao u SAM-u (`D` = praznina u readu, `I` = praznina u referenci, `S` = soft clip).
++- Kazna za prazninu `--gap` je pozitivan broj (linearna), `--mismatch` je negativan.
++- `N` se tretira kao nepodudaranje, k-mere s `N` se ne indeksiraju.
+\ No newline at end of file
+diff --git a/V11/compare_biopython.py b/V11/compare_biopython.py
+new file mode 100644
+index 0000000..ef53c6c
+--- /dev/null
++++ b/V11/compare_biopython.py
+@@ -0,0 +1,28 @@
++#!/usr/bin/env python3
++"""Poredi Smith-Waterman skorove test_align (--stdin) s Biopython PairwiseAligner (local) na nasumičnim parovima.
++Upotreba: pip install biopython && python3 scripts/compare_biopython.py [broj_parova]"""
++import random, subprocess, sys
++from Bio import Align
++
++n = int(sys.argv[1]) if len(sys.argv) > 1 else 1000
++random.seed(7)
++pairs = [("".join(random.choices("ACGT", k=random.randint(1, 80))),
++          "".join(random.choices("ACGT", k=random.randint(1, 80)))) for _ in range(n)]
++
++def aligner(mode):
++    a = Align.PairwiseAligner()
++    a.mode = mode
++    a.match_score, a.mismatch_score = 3, -3
++    a.open_gap_score = a.extend_gap_score = -2       # linearna kazna: 2 po znaku praznine
++    return a
++
++bad = 0
++al = aligner("local")
++inp = "".join(f"{x} {y}\n" for x, y in pairs)
++out = subprocess.run(["./test_align", "--stdin"], input=inp, capture_output=True, text=True, check=True).stdout.split()
++for (x, y), mine in zip(pairs, out):
++    ref = int(al.score(x, y))
++    if ref != int(mine):
++        bad += 1; print(f"RAZLIKA: {x} {y} moj={mine} biopython={ref}")
++print(f"Provjereno {n} poređenja, razlika: {bad}")
++sys.exit(1 if bad else 0)
+diff --git a/V10/demo.cpp b/V10/demo.cpp
+deleted file mode 100644
+index a271743..0000000
+--- a/V10/demo.cpp
++++ /dev/null
+@@ -1,78 +0,0 @@
+-// demo: mali primjer cijelog toka s ispisom ulaza i izlaza svakog koraka.
+-// Prevođenje: g++ -O2 -std=c++17 demo.cpp -o demo   (ili: make demo_small)
+-#include <iostream>
+-#include <random>
+-#include "mapper.hpp"
+-using namespace sw;
+-using std::cout;
+-
+-static void showAlignment(const Alignment& a, const std::string& read, const std::string& region) {
+-    std::string mid;
+-    for (size_t i = 0; i < a.a.size(); ++i) mid += (a.a[i] == '-' || a.b[i] == '-') ? ' ' : (a.a[i] == a.b[i] ? '|' : 'x');
+-    cout << "    read : " << a.a << "   (iz reada koristeno [" << a.startX << "," << a.endX << ") od " << read.size() << ")\n"
+-         << "           " << mid << "\n"
+-         << "    ref  : " << a.b << "   (iz regije koristeno [" << a.startY << "," << a.endY << ") od " << region.size() << ")\n";
+-}
+-
+-int main() {
+-    // ---- 1) ULAZ: referenca (nasumična, ali uvijek ista) ----
+-    std::mt19937 rng(7); const char B[] = "ACGT";
+-    std::string ref(300, 'A'); for (auto& c : ref) c = B[rng() & 3];
+-    cout << "=== ULAZ: referenca (" << ref.size() << " baza) ===\n" << ref.substr(0, 100) << "...\n\n";
+-
+-    // ---- 2) ULAZ: readovi (izrezani iz reference, s ručno ubačenim greškama) ----
+-    struct R { std::string name, seq; std::string opis; };
+-    std::vector<R> reads;
+-    reads.push_back({"read_A", ref.substr(40, 50), "tačan isječak, pozicija 40"});
+-    { std::string s = ref.substr(120, 50); s[20] = (s[20] == 'A') ? 'C' : 'A';
+-      reads.push_back({"read_B", s, "pozicija 120, jedna zamjena na mjestu 20"}); }
+-    { std::string s = ref.substr(200, 50); s.erase(25, 1);
+-      reads.push_back({"read_C", s, "pozicija 200, jedna delecija na mjestu 25"}); }
+-    reads.push_back({"read_D", revComp(ref.substr(70, 50)), "pozicija 70, ali na suprotnom lancu (reverse-complement)"});
+-    { std::string s(50, 'A'); for (auto& c : s) c = B[rng() & 3];
+-      reads.push_back({"read_E", s, "nasumičan niz koji nije iz reference"}); }
+-    cout << "=== ULAZ: " << reads.size() << " readova ===\n";
+-    for (auto& r : reads) cout << "  " << r.name << "  " << r.seq << "\n      -> " << r.opis << "\n";
+-
+-    // ---- 3) INDEKS ----
+-    MapParams p; p.k = 8; p.margin = 10; p.minVotes = 2;
+-    const auto encodedRef = encodeSeq(ref);
+-    KmerIndex idx; idx.build(encodedRef, p.k);
+-    cout << "\n=== INDEKS: k=" << p.k << ", " << idx.pos.size() << " k-mera u indeksu ===\n";
+-    { std::string km = ref.substr(40, p.k); uint64_t code = 0; for (char c : km) code = (code << 2) | enc(c);
+-      auto r = idx.lookup(code);
+-      cout << "  lookup(" << km << ") -> pozicije:";
+-      for (auto it = r.first; it != r.second; ++it) cout << ' ' << *it;
+-      cout << "\n"; }
+-
+-    // ---- 4) MAPIRANJE svakog reada ----
+-    cout << "\n=== MAPIRANJE ===\n";
+-    Stats st; std::vector<MapResult> res;
+-    for (auto& r : reads) {
+-        cout << "\n" << r.name << " (" << r.opis << ")\n";
+-        for (int s = 0; s < 2; ++s) {
+-            std::string seq = s == 0 ? r.seq : revComp(r.seq);
+-            const auto bases = encodeSeq(seq);
+-            const auto& c = findCandidates(bases.data(), (int)bases.size(), idx, p);
+-            cout << "  lanac " << (s == 0 ? '+' : '-') << ": kandidati (dijagonala = pozicija početka, glasovi):";
+-            if (c.empty()) cout << " nema";
+-            for (auto& x : c) cout << "  (" << x.first << ", " << x.second << ")";
+-            cout << "\n";
+-            if (!c.empty()) {
+-                int64_t rs = std::max<int64_t>(0, c[0].first - p.margin), re = std::min<int64_t>(ref.size(), c[0].first + (int64_t)seq.size() + p.margin);
+-                std::string region = ref.substr(rs, re - rs);
+-                Alignment a = smithWaterman(seq, region, p.sc);
+-                cout << "    poravnanje najboljeg kandidata: skor " << a.score << ", CIGAR " << a.cigar << ", početak u referenci " << rs + a.startY << "\n";
+-                showAlignment(a, seq, region);
+-            }
+-        }
+-        const auto read = encodeSeq(r.seq);
+-        res.push_back(mapRead(read.data(), (int)read.size(), idx, encodedRef, p, st));
+-    }
+-
+-    // ---- 5) IZLAZ: tabela rezultata (isti format kao results/map.tsv) ----
+-    cout << "\n=== IZLAZ ===\nread_id\tstrand\tpos\tscore\tcigar\tstatus\n";
+-    for (size_t i = 0; i < reads.size(); ++i)
+-        cout << reads[i].name << '\t' << res[i].strand << '\t' << res[i].pos << '\t' << res[i].score << '\t' << res[i].cigar << '\t' << res[i].status << '\n';
+-    cout << "\n(očekivano: A→40, B→120, C→200, D→70 na lancu -, E→unmapped)\n";
+-}
+diff --git a/V10/mapper.cpp b/V11/mapper.cpp
+index 0684ab2..e96f38e 100644
+--- a/V10/mapper.cpp
++++ b/V11/mapper.cpp
+@@ -2,18 +2,22 @@
+ // Upotreba:
+ //   ./mapper --ref data/sim_ref.fa --reads data/sim_reads.fq --out results/map.tsv
+ //            [--k 12] [--match 3] [--mismatch -3] [--gap 2] [--margin 20] [--min-votes 2]
+-//            [--max-cand 5] [--min-score 0.5] [--tol 10] [--eval 1] [--band 12] [--rel-votes 0.5] [--score-first 1]
++//            [--max-cand 5] [--min-score 0.5] [--tol 10] [--eval 1]
++//            [--band 12] [--rel-votes 0.5] [--score-first 1]
++//            [--repeat 5] [--warmup 1]
+ // Izlaz (TSV): read_id  strand  pos  score  cigar  status   (pos je 0-indeksirana)
++//
++// Mjerenje (kao bench.hpp s Laba 1): faza mapiranja se pokreće `warmup` puta bez mjerenja,
++// pa `repeat` puta s mjerenjem; ispisuje se medijan i minimum. Rezultat se uvijek "troši"
++// (checksum + upis u fajl), pa kompajler ne može izbaciti posao kao mrtav kod.
+ #include <chrono>
++#include <cmath>
+ #include <cstdio>
+ #include <fstream>
+ #include <iostream>
+ #include <map>
+-#include <cstdint>
+-#include <cstdlib>
+ #include "fasta.hpp"
+ #include "mapper.hpp"
+-
+ using namespace sw;
+ using clk = std::chrono::steady_clock;
+ static double since(clk::time_point t) { return std::chrono::duration<double>(clk::now() - t).count(); }
+@@ -21,27 +25,20 @@ static double since(clk::time_point t) { return std::chrono::duration<double>(cl
+ int main(int argc, char** argv) {
+     std::map<std::string, std::string> o = {{"out", "results/map.tsv"}, {"k", "12"}, {"match", "3"}, {"mismatch", "-3"},
+         {"gap", "2"}, {"margin", "20"}, {"min-votes", "2"}, {"max-cand", "5"}, {"min-score", "0.5"}, {"tol", "10"},
+-        {"max-occ", "500"}, {"eval", "1"}, {"profile", "0"}, {"score-first", "1"}, {"band", "12"}, {"rel-votes", "0.5"}};
++        {"max-occ", "500"}, {"eval", "1"}, {"rel-votes", "0.5"}, {"score-first", "1"}, {"band", "12"},
++        {"repeat", "1"}, {"warmup", "0"}};
+     for (int i = 1; i + 1 < argc; i += 2) o[std::string(argv[i]).substr(2)] = argv[i + 1];
+-    const bool profile = o["profile"] == "1";
+     if (!o.count("ref") || !o.count("reads")) { std::cerr << "Potrebno: --ref <fasta> --reads <fastq/fasta>\n"; return 1; }
+ 
+     MapParams p;
+     p.k = std::stoi(o["k"]); p.margin = std::stoi(o["margin"]); p.minVotes = std::stoi(o["min-votes"]);
+     p.maxCand = std::stoi(o["max-cand"]); p.minScoreFrac = std::stod(o["min-score"]); p.maxOcc = std::stoi(o["max-occ"]);
++    p.relVotes = std::stod(o["rel-votes"]); p.scoreFirst = o["score-first"] == "1"; p.band = std::stoi(o["band"]);
+     p.sc = {std::stoi(o["match"]), std::stoi(o["mismatch"]), std::stoi(o["gap"])};
+-    if (p.k < 1 || p.k > 13) { std::cerr << "k mora biti u [1,13]\n"; return 1; }
+-    p.scoreFirst = o["score-first"] == "1";
+-    p.band = std::stoi(o["band"]);
+-    if (p.band < -1) { std::cerr << "band mora biti -1 ili nenegativan\n"; return 1; }
+-    const char* relVotes = o["rel-votes"].c_str();
+-    char* relVotesEnd = nullptr;
+-    p.relVotes = std::strtod(relVotes, &relVotesEnd);
+-    if (relVotesEnd == relVotes || *relVotesEnd != '\0' || !(p.relVotes >= 0 && p.relVotes <= 1)) {
+-        std::cerr << "rel-votes mora biti broj u [0,1]\n";
+-        return 1;
+-    }
++    const int repeat = std::max(1, std::stoi(o["repeat"])), warmup = std::max(0, std::stoi(o["warmup"]));
++    if (p.k < 1 || p.k > 13) { std::cerr << "k mora biti u [1,13] (direktna tabela 4^k)\n"; return 1; }
+ 
++    // --- učitavanje + kodiranje (jednom) ---
+     auto T0 = clk::now(); auto t = T0;
+     auto refs = readSequences(o["ref"]);
+     if (refs.empty()) { std::cerr << "Prazna referenca\n"; return 1; }
+@@ -52,29 +49,24 @@ int main(int argc, char** argv) {
+ 
+     t = clk::now(); KmerIndex idx; idx.build(ref, p.k); double tIndex = since(t);
+ 
+-    Stats st; std::vector<MapResult> res(reads.size());
+-    t = clk::now();
+-    for (size_t i = 0; i < reads.size(); ++i)
+-        res[i] = mapRead(reads.data(i), reads.len(i), idx, ref, p, st);
+-    double tMap = since(t);
+-
+-    if (profile) {
+-        std::uint64_t checksum = 0;
+-
+-        for (const auto& r : res) {
+-            checksum = checksum * 31
+-                + static_cast<std::uint64_t>(r.pos)
+-                + static_cast<std::uint64_t>(r.score);
+-        }
+-
+-        std::fprintf(
+-            stderr,
+-            "Checksum: %llx\n",
+-            static_cast<unsigned long long>(checksum)
+-        );
+-
+-        return 0;
++    // --- mapiranje: warmup + repeat mjerenja ---
++    std::vector<MapResult> res(reads.size());
++    Stats st; std::vector<double> runs; std::vector<Stats> runStats;
++    uint64_t checksum = 0;
++    for (int it = 0; it < warmup + repeat; ++it) {
++        st = Stats{};
++        t = clk::now();
++        for (size_t i = 0; i < reads.size(); ++i) res[i] = mapRead(reads.data(i), reads.len(i), idx, ref, p, st);
++        const double sec = since(t);
++        checksum = 0; for (auto& r : res) checksum = checksum * 31 + (uint64_t)r.pos + (uint64_t)r.score;   // "consume"
++        if (it >= warmup) { runs.push_back(sec); runStats.push_back(st); }
+     }
++    std::vector<double> sorted = runs; std::sort(sorted.begin(), sorted.end());
++    const size_t mid = sorted.size() / 2;
++    const double tMap = (sorted.size() % 2) ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
++    // seeding/extension prikazujemo iz pokretanja čije je vrijeme najbliže medijanu (ne iz zadnjeg pokretanja)
++    { size_t bi = 0; for (size_t q = 1; q < runs.size(); ++q) if (std::abs(runs[q] - tMap) < std::abs(runs[bi] - tMap)) bi = q;
++      st = runStats[bi]; }
+ 
+     t = clk::now();
+     { std::ofstream f(o["out"]);
+@@ -83,13 +75,14 @@ int main(int argc, char** argv) {
+       for (size_t i = 0; i < reads.size(); ++i)
+           f << reads.ids[i] << '\t' << res[i].strand << '\t' << res[i].pos << '\t' << res[i].score << '\t'
+             << res[i].cigar << '\t' << res[i].status << '\n'; }
+-    double tOut = since(t), tTotal = since(T0);
++    double tOut = since(t);
++    const double tTotal = tLoad + tIndex + tMap + tOut;   // jedno pokretanje (medijan mapiranja)
+ 
+     size_t nMapped = 0, nAmb = 0, nUn = 0, nCorrect = 0, nTruth = 0; const int tol = std::stoi(o["tol"]);
+     for (size_t i = 0; i < reads.size(); ++i) {
+         const auto& r = res[i];
+         if (r.status == "unmapped") ++nUn; else if (r.status == "ambiguous") ++nAmb; else ++nMapped;
+-        const auto& id = reads.ids[i];
++        const std::string& id = reads.ids[i];
+         size_t a = id.find("|pos="), b = id.find("|strand=");
+         if (a != std::string::npos && b != std::string::npos) {
+             ++nTruth;
+@@ -102,7 +95,11 @@ int main(int argc, char** argv) {
+         std::fprintf(stderr, "Tačnost (poznata prava pozicija, tol=%d): %zu/%zu = %.2f%%\n", tol, nCorrect, nTruth, 100.0 * nCorrect / nTruth);
+     std::fprintf(stderr, "Vrijeme [s]: učitavanje %.3f | indeks %.3f | mapiranje %.3f (seeding %.3f, extension %.3f) | ispis %.3f | ukupno %.3f\n",
+                  tLoad, tIndex, tMap, st.seedSec, st.extSec, tOut, tTotal);
+-    std::fprintf(stderr, "Extension: %llu poravnanja, %llu ćelija, %.4f GCUPS\n",
+-                 (unsigned long long)st.extensions, (unsigned long long)st.cells, st.extSec > 0 ? st.cells / st.extSec / 1e9 : 0.0);
++    if (repeat > 1)
++        std::fprintf(stderr, "Mapiranje: %d mjerenja (+%d warmup), medijan %.3f s, min %.3f s, max %.3f s\n",
++                     repeat, warmup, tMap, sorted.front(), sorted.back());
++    std::fprintf(stderr, "Extension: %llu poravnanja, %.3e ćelija, %.4f GCUPS\n",
++                 (unsigned long long)st.extensions, (double)st.cells, st.extSec > 0 ? st.cells / st.extSec / 1e9 : 0.0);
++    std::fprintf(stderr, "Checksum: %llx\n", (unsigned long long)checksum);
+     return 0;
+-}
++}
+\ No newline at end of file
