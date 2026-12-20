@@ -13,6 +13,7 @@ ubrzana paralelizacijom (OpenMP) i vektorizacijom (SIMD). GPU verzija (CUDA) je 
 | [03 · Paralelizacija](03_Paralelizacija/) | [SIMD](03_Paralelizacija/SIMD/), [OpenMP](03_Paralelizacija/OpenMP/) i [OpenMP + SIMD](03_Paralelizacija/OpenMP_SIMD/) |
 | [04 · Rezultati](04_Rezultati/) | Mjerenja po verziji, broj niti, poređenje jezgara i grafikoni |
 | [Dokumentacija](Dokumentacija/) | Plan, literatura, izvještaji i postavke za Intel VTune |
+| [Vizualizacija](Vizualizacija/) | [Interaktivna prezentacija](Vizualizacija/sequence-alignment-presentation-optimized/) (pokretanje: `npm install` i `npm run dev`) i [video prikaz](Vizualizacija/vizualizacija.mp4) |
 
 [Finalni izvještaj za prvi dio projekta](Dokumentacija/Finalni%20izvje%C5%A1taj%20za%20prvi%20dio%20projekta.pdf)
 
@@ -323,3 +324,23 @@ Uz `--repeat` veće od 1 ispisuje se medijan, minimum i maksimum vremena mapiran
 - Za profiliranje u Intel VTune-u (Threading, Microarchitecture Exploration) u postavkama treba
   dodati putanju do MSYS2 biblioteka (`PATH` = `C:\msys64\ucrt64\bin`) za dinamički povezane programe. Za duža profiliranja može se koristiti `--repeat 20`.
   Pri poređenju ukupnog vremena zadržite isti broj prolaza. Hardverska mjerenja traže pokretanje VTune-a kao administrator.
+
+  ## Vizualizacija
+
+### Potrebno
+
+- [Node.js](https://nodejs.org/) (verzija 18 ili novija)
+
+### Pokretanje lokalno
+
+```bash
+cd Vizualizacija/sequence-alignment-presentation-optimized
+npm install
+npm run dev
+```
+
+Zatim u browseru otvorite adresu koju ispiše terminal (obično [http://localhost:port](http://localhost:port)).
+
+### Video prikaz
+
+Snimak vizualizacije možete pogledati ovdje: [`Vizualizacija/vizualizacija.mp4`](Vizualizacija/vizualizacija.mp4).
