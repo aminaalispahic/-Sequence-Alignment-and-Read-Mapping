@@ -16,3 +16,9 @@ __pycache__/
 /0*/**/*.tsv
 /02_Sekvencijalne_optimizacije/Iteracije/prs-*/
 /04_Rezultati/Lokalno/
+Vizualizacija/Sequence alignment i read mapping vizualizacija.mp4
+OpenMP_SIMD/data/huge_reads.fq
+*/data/
+*/results/
+SIMD/vec.txt
+SIMD/vecsimd
